@@ -1,0 +1,14 @@
+Modeles 3D realistes utilises dans la maquette
+==============================================
+
+voiture.glb
+  D'apres "Car Concept" de Eric Chadwick (2024), Darmstadt Graphics Group GmbH,
+  Khronos glTF Sample Assets : https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+  Licence Creative Commons Attribution 4.0 (CC BY 4.0) : https://creativecommons.org/licenses/by/4.0/
+  Modifications : logos Khronos retires, plaque remplacee, pieces internes retirees,
+  pieces fusionnees, textures reduites, couleur de carrosserie modifiable.
+
+materiel.glb (chariot a outils, etau, pneu, carton, extincteur)
+  Poly Haven (https://polyhaven.com) : tool_cart, bench_vice_01, old_tyre,
+  cardboard_box_01, korean_fire_extinguisher_01.
+  Licence CC0 (domaine public). Extincteur : socle retire.

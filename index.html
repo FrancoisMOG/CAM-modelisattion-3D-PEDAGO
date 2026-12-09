@@ -706,6 +706,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     m.renderOrder = 1;
     parent.add(m);
   }
+  // emplacements où un modèle 3D réaliste (dossier modeles/) remplace l'objet dessiné, s'il se charge
+  var REAL_SLOTS = [];
+  function realSlot(g, kind, opts) { REAL_SLOTS.push({ g: g, kind: kind, o: opts || {} }); return g; }
   function floorPx(x1, y1, x2, y2, m, tile, y) {
     return plane(scene, (x2 - x1) * S, (y2 - y1) * S, m, (px(x1) + px(x2)) / 2, y, (pz(y1) + pz(y2)) / 2, tile);
   }
@@ -1311,6 +1314,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     [].forEach(function () {
     });
     contactShadow(g, 4.9, 2.4, 0.025);
+    realSlot(g, 'voiture', { color: color });
     return g;
   }
 
@@ -1491,9 +1495,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     cyl(g, 0.035, 0.22, mat('#f2f2ee', { roughness: 0.4 }), 0.5, 1.03, 0.05, 10);
     box(g, 0.3, 0.08, 0.2, M.black, 0.15, 0.965, -0.02);
     // servante mobile à côté
-    box(g, 0.75, 0.95, 0.45, chestMat, L / 2 + 0.55, 0.52, 0);
-    for (var j = 0; j < 6; j++) box(g, 0.65, 0.012, 0.46, M.darkSteel, L / 2 + 0.55, 0.2 + j * 0.13, 0, true);
-    box(g, 0.78, 0.03, 0.48, M.black, L / 2 + 0.55, 1.0, 0, true);
+    var sv = new THREE.Group(); sv.position.x = L / 2 + 0.55; g.add(sv);
+    box(sv, 0.75, 0.95, 0.45, chestMat, 0, 0.52, 0);
+    for (var j = 0; j < 6; j++) box(sv, 0.65, 0.012, 0.46, M.darkSteel, 0, 0.2 + j * 0.13, 0, true);
+    box(sv, 0.78, 0.03, 0.48, M.black, 0, 1.0, 0, true);
+    realSlot(sv, 'chariot');
+    realSlot(g, 'etau', { x: L / 2 - 0.28, y: 0.9225, z: T / 2 - 0.1 });
     contactShadow(g, L + 1.6, T + 0.8, 0.02);
     g.position.set(cx, 0, cz);
     if (!along) g.rotation.y = Math.PI / 2;
@@ -1524,8 +1531,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     cyl(scene, 0.102, 0.12, M.black, px(p[0]), 0.75, pz(p[1]), 20);
   });
   // extincteur
-  cyl(scene, 0.09, 0.55, mat('#c8101a', { roughness: 0.3 }), px(517), 0.6, pz(370), 16);
-  cyl(scene, 0.04, 0.12, M.black, px(517), 0.93, pz(370), 10);
+  function extinguisher(x, z, yb) {
+    var g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+    cyl(g, 0.09, 0.55, mat('#c8101a', { roughness: 0.3 }), 0, yb + 0.275, 0, 16);
+    cyl(g, 0.04, 0.12, M.black, 0, yb + 0.605, 0, 10);
+    realSlot(g, 'extincteur', { y: yb });
+  }
+  extinguisher(px(517), pz(370), 0.325);
 
   // cloison vitrée de séparation
   (function () {
@@ -1632,10 +1644,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
   var tyreFlatPL = new THREE.TorusGeometry(0.37, 0.15, 12, 32); tyreFlatPL.rotateX(Math.PI / 2);
   function tyreStack(x, y, n, pl) {
     var wx = px(x), wz = pz(y), hgt = pl ? 0.3 : 0.2;
+    var st = new THREE.Group(); st.position.set(wx, 0, wz); scene.add(st);
     for (var i = 0; i < n; i++) {
-      var t = mesh(scene, pl ? tyreFlatPL : tyreFlatVL, M.rubber, wx + rnd(-0.03, 0.03), hgt / 2 + i * hgt, wz + rnd(-0.03, 0.03));
+      var t = mesh(st, pl ? tyreFlatPL : tyreFlatVL, M.rubber, rnd(-0.03, 0.03), hgt / 2 + i * hgt, rnd(-0.03, 0.03));
       t.rotation.y = rnd(0, 6);
     }
+    realSlot(st, 'pneu', { n: n, d: pl ? 1.04 : 0.67, h: hgt });
     var r = pl ? 0.53 : 0.34;
     solid(wx - r, wz - r, wx + r, wz + r, '#1b1d1f');
   }
@@ -1648,9 +1662,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
   (function () {
     var x = px(468), z = pz(142);
     box(scene, 1.2, 0.14, 0.8, M.wood, x, 0.07, z);
+    var ct = new THREE.Group(); ct.position.set(x, 0, z); scene.add(ct);
     for (var i = 0; i < 2; i++) for (var j = 0; j < 2; j++) for (var k = 0; k < 2; k++) {
-      box(scene, 0.58, 0.4, 0.38, cardboard[(i + j + k) % 3], x - 0.3 + i * 0.6, 0.35 + k * 0.41, z - 0.2 + j * 0.4);
+      box(ct, 0.58, 0.4, 0.38, cardboard[(i + j + k) % 3], -0.3 + i * 0.6, 0.35 + k * 0.41, -0.2 + j * 0.4);
     }
+    realSlot(ct, 'carton', { w: 0.58, h: 0.4, d: 0.38 });
     solid(x - 0.6, z - 0.4, x + 0.6, z + 0.4, '#b4895a');
   })();
 
@@ -2254,10 +2270,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
       box(scene, 0.4, 0.5, 0.18, mat('#f0c419', { roughness: 0.4 }), px(x), 1.3, pz(440) - 0.2);
       box(scene, 0.25, 0.02, 0.01, ledGreen, px(x), 1.45, pz(440) - 0.3, true);
     });
-    [[140, 432], [282, 352]].forEach(function (p) {
-      cyl(scene, 0.09, 0.55, mat('#c8101a', { roughness: 0.3 }), px(p[0]), 0.3, pz(p[1]), 16);
-      cyl(scene, 0.04, 0.12, M.black, px(p[0]), 0.62, pz(p[1]), 10);
-    });
+    [[140, 432], [282, 352]].forEach(function (p) { extinguisher(px(p[0]), pz(p[1]), 0.025); });
 
     // grand ensemble d'armoires noir et bleu, plan de travail bois (photos), contre le mur sud
     function cabinetWall(x, z, rot, len) {
@@ -3221,6 +3234,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     camera.lookAt(lookTmp);
   }
   function showDoorChoice() {
+    loadRealAvatars();
     showPhoto(false);
     intro.phase = 'choose';
     hoverPose();
@@ -3256,8 +3270,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     }
     if (intro.phase === 'photo') {
       if (photoState === 'loading') {
-        // les images se chargent : on attend au plus 4 s, sinon on passe directement à la maquette
-        if (t > 4000) { intro.phase = '3d'; intro.t0 = now; }
+        // les images se chargent : on attend au plus 8 s, sinon on passe directement à la maquette
+        if (t > 8000) { intro.phase = '3d'; intro.t0 = now; }
         t = 0;
       } else if (photoState === 'failed') {
         showPhoto(false); intro.phase = '3d'; intro.t0 = now; t = 0;
@@ -3286,6 +3300,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     endIntro(true);
   }
   function endIntro(keepCamera) {
+    loadRealAvatars();
     if (!intro) return;
     var wasChoosing = intro.phase === 'choose';
     intro = null;
@@ -3742,8 +3757,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
       n.real = R;
     }, undefined, function () { /* garder l'avatar dessiné */ });
   }
-  loadRealAvatar(hostess, 'avatars/hotesse.glb', 0.97);
-  loadRealAvatar(trainer, 'avatars/formateur.glb', 0.96);
+  // chargés seulement après l'introduction : les 8 Mo de modèles ne doivent pas
+  // retarder les vues aériennes du début
+  var realAvatarsAsked = false;
+  function loadRealAvatars() {
+    loadRealProps();
+    if (realAvatarsAsked) return;
+    realAvatarsAsked = true;
+    loadRealAvatar(hostess, 'avatars/hotesse.glb', 0.97);
+    loadRealAvatar(trainer, 'avatars/formateur.glb', 0.96);
+  }
 
   var rq = new THREE.Quaternion(), rv = new THREE.Vector3();
   function turnBone(b, ang, ax) {
@@ -3945,6 +3968,91 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     if (mode === 'intro' && (npcOpen || talk.who)) closeNpc();
   }
 
+  // ---------- Modèles 3D réalistes : voitures et matériel (crédits : modeles/CREDITS.txt) ----------
+  // Chargés après l'introduction. En cas d'échec (ouverture en file://, hors ligne), les objets dessinés restent.
+  var realPropsAsked = false;
+  function loadRealProps() {
+    if (realPropsAsked || !THREE.GLTFLoader) return;
+    realPropsAsked = true;
+    var ld = new THREE.GLTFLoader();
+    ld.load('modeles/voiture.glb', function (gl) { applyRealCars(gl.scene); }, undefined, function () {});
+    ld.load('modeles/materiel.glb', function (gl) { applyRealKit(gl.scene); }, undefined, function () {});
+  }
+  function hideDrawn(g) {
+    g.children.forEach(function (c) { if (c.material !== shadowMat && !c.userData.real) c.visible = false; });
+  }
+  function addReal(parent, obj) {
+    obj.userData.real = true;
+    obj.traverse(function (m) { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    parent.add(obj);
+    return obj;
+  }
+  function applyRealCars(root) {
+    var paint = null, paintCache2 = {};
+    root.traverse(function (m) {
+      if (!m.isMesh) return;
+      var mt = m.material;
+      // vitrage simple (la transmission coûterait un rendu de plus à chaque image)
+      if (/glass/i.test(mt.name)) {
+        m.material = new THREE.MeshPhysicalMaterial({ name: mt.name, color: '#1c262e', metalness: 0, roughness: 0.05, transparent: true, opacity: 0.38, clearcoat: 1 });
+      } else if (mt.transmission) { mt.transmission = 0; }
+      if (mt.iridescence) mt.iridescence = 0;
+      if (m.name === 'Paint1') paint = mt;
+      if (m.name === 'Paint2') { mt.metalness = 0.5; mt.roughness = 0.35; }
+    });
+    function paintFor(color) {
+      if (!paintCache2[color]) {
+        var p = paint.clone();
+        p.color.set(color); p.metalness = 0.5; p.roughness = 0.28;
+        if (p.clearcoat !== undefined) { p.clearcoat = 1; p.clearcoatRoughness = 0.05; }
+        paintCache2[color] = p;
+      }
+      return paintCache2[color];
+    }
+    REAL_SLOTS.forEach(function (s) {
+      if (s.kind !== 'voiture') return;
+      var c = root.clone(true);
+      if (paint) c.traverse(function (m) { if (m.isMesh && m.name === 'Paint1') m.material = paintFor(s.o.color); });
+      hideDrawn(s.g);
+      addReal(s.g, c);
+    });
+  }
+  function applyRealKit(root) {
+    var T = {};
+    ['chariot', 'etau', 'pneu', 'carton', 'extincteur'].forEach(function (n) { T[n] = root.getObjectByName(n); });
+    REAL_SLOTS.forEach(function (s) {
+      var g = s.g, o = s.o, c;
+      if (s.kind === 'chariot' && T.chariot) {
+        hideDrawn(g);
+        c = addReal(g, T.chariot.clone(true)); c.position.set(0, 0, 0); c.rotation.y = Math.PI / 2;
+      } else if (s.kind === 'etau' && T.etau) {
+        c = addReal(g, T.etau.clone(true)); c.position.set(o.x, o.y, o.z); c.rotation.y = Math.PI / 2;
+      } else if (s.kind === 'extincteur' && T.extincteur) {
+        hideDrawn(g);
+        c = addReal(g, T.extincteur.clone(true)); c.position.set(0, o.y, 0); c.rotation.y = Math.PI / 2;
+      } else if (s.kind === 'pneu' && T.pneu) {
+        hideDrawn(g);
+        var k = o.d / 0.6;
+        for (var i = 0; i < o.n; i++) {
+          c = addReal(g, T.pneu.clone(true));
+          c.scale.setScalar(k);
+          c.position.set((Math.random() - 0.5) * 0.05, i * 0.16 * k, (Math.random() - 0.5) * 0.05);
+          c.rotation.y = Math.random() * 6.28;
+        }
+      } else if (s.kind === 'carton' && T.carton) {
+        var boxes = g.children.slice();
+        hideDrawn(g);
+        boxes.forEach(function (b) {
+          c = addReal(g, T.carton.clone(true));
+          // carton d'origine : 0,39 x 0,34 x 0,52 m, tourné d'un quart de tour pour suivre la palette
+          c.rotation.y = Math.PI / 2;
+          c.scale.set(o.d / 0.39, o.h / 0.34, o.w / 0.52);
+          c.position.set(b.position.x, b.position.y - o.h / 2, b.position.z);
+        });
+      }
+    });
+  }
+
   function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
   function loop(now) {
     var dt = Math.min(0.1, clock.getDelta());
@@ -3979,7 +4087,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
   }
   requestAnimationFrame(loop);
   loading.remove();
-  if (!reduceMotion) startIntro(); else setDoors(1);
+  if (!reduceMotion) startIntro(); else { setDoors(1); loadRealAvatars(); }
 
   // étiquettes redessinées une fois la police chargée
   if (document.fonts && document.fonts.load) {
