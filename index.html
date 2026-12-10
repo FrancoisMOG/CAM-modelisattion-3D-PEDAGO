@@ -3766,6 +3766,115 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
     realAvatarsAsked = true;
     loadRealAvatar(hostess, 'avatars/hotesse.glb', 0.97);
     loadRealAvatar(trainer, 'avatars/formateur.glb', 0.96);
+    loadWorkers();
+  }
+
+  // ----- les ouvriers de l'atelier CAM : ils travaillent à un poste, puis vont au suivant -----
+  // Chaque programme boucle : { go: [x, y] } = marcher jusqu'au point du plan,
+  // { act: animation, face: direction (e, o, n, s), t: durée en secondes } = travailler sur place.
+  var FACES = { e: Math.PI / 2, o: -Math.PI / 2, s: 0, n: Math.PI };
+  var WORKERS = [
+    { file: 'ouvrier1', speed: 1.01, start: [173, 396], prog: [          // table batterie 1, puis établi rouge
+      { act: 'work', face: 'o', t: 24 }, { go: [173, 421] }, { go: [160, 421] },
+      { act: 'work', face: 's', t: 16 }, { go: [173, 421] }, { go: [173, 396] }] },
+    { file: 'ouvriere', speed: 1.21, start: [244, 214], prog: [          // véhicule école (accroupie), puis chariots de diagnostic
+      { act: 'crouch', face: 'e', t: 20 }, { go: [244, 262] }, { go: [256, 278] }, { go: [260, 292] },
+      { act: 'work2', face: 's', t: 14 }, { go: [256, 278] }, { go: [244, 262] }, { go: [244, 214] }] },
+    { file: 'ouvrier2', speed: 1.01, start: [269, 145], prog: [          // établi du mur est, puis poste de dépose batterie
+      { act: 'work', face: 'e', t: 18 }, { go: [268, 187] }, { go: [240, 187] }, { go: [220, 262] }, { go: [220, 334] },
+      { go: [269, 334] }, { go: [269, 369] }, { act: 'work2', face: 's', t: 16 }, { go: [269, 334] },
+      { go: [220, 334] }, { go: [220, 262] }, { go: [240, 187] }, { go: [268, 187] }, { go: [269, 145] }] },
+    { file: 'ouvrier3', speed: 1.01, start: [219, 396], prog: [          // table batterie 2, établi, puis testeur
+      { act: 'work', face: 'o', t: 20 }, { go: [218, 421] }, { go: [205, 421] }, { act: 'work', face: 's', t: 12 },
+      { go: [218, 421] }, { go: [218, 362] }, { go: [201, 352] }, { go: [201, 330] }, { go: [249, 319] },
+      { act: 'work2', face: 'n', t: 14 }, { go: [201, 330] }, { go: [201, 352] }, { go: [218, 362] }, { go: [219, 396] }] }
+  ];
+  var workers = [];  function loadWorkers() {
+    if (!THREE.GLTFLoader) return;
+    WORKERS.forEach(function (w, k) {
+      new THREE.GLTFLoader().load('avatars/' + w.file + '.glb', function (gl) {
+        var root = gl.scene, g = new THREE.Group();
+        root.scale.multiplyScalar(0.96);
+        root.traverse(function (m) {
+          if (!m.isMesh) return;
+          m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false;
+          var mt = m.material;
+          mt.transparent = false; mt.side = THREE.FrontSide; mt.metalness = 0;
+          mt.roughness = /head/.test(mt.name) ? 0.62 : 0.8;
+          if (mt.normalMap) mt.normalScale.set(0.8, 0.8);
+        });
+        g.add(root);
+        contactShadow(g, 0.75, 0.75, 0.02);
+        g.position.set(px(w.start[0]), 0, pz(w.start[1]));
+        scene.add(g);
+        var mixer = new THREE.AnimationMixer(root), acts = {};
+        gl.animations.forEach(function (c) { acts[c.name] = mixer.clipAction(c); });
+        var B = function (nm) { return root.getObjectByName(nm); };
+        var W = {
+          g: g, mixer: mixer, acts: acts, cur: null, curName: '', speed: w.speed * 0.96, prog: w.prog,
+          step: 0, until: 0, headYaw: 0, blinkAt: 2 + k,
+          head: B('Bip01_Head'), neck: B('Bip01_Neck'), lids: [B('Bip01_REyeBlinkTop'), B('Bip01_LEyeBlinkTop')]
+        };
+        W.lidP = W.lids.map(function (b) { return b ? b.position.clone() : null; });
+        // départs décalés : tout le monde ne change pas de poste en même temps
+        var s0 = w.prog[0];
+        g.rotation.y = FACES[s0.face] || 0;
+        playWorker(W, s0.act || 'idle', 0);
+        W.until = performance.now() / 1000 + (s0.t || 10) * (0.35 + 0.2 * k);
+        workers.push(W);
+      }, undefined, function () { /* pas d'ouvrier si le modèle ne se charge pas */ });
+    });
+  }
+  function playWorker(W, name, fade) {
+    var a = W.acts[name] || W.acts.idle;
+    if (!a || W.curName === name) return;
+    a.reset(); a.setEffectiveWeight(1); a.play();
+    if (W.cur && fade) W.cur.crossFadeTo(a, fade, false); else if (W.cur) W.cur.stop();
+    W.cur = a; W.curName = name;
+  }
+  function updateWorkers(t, dt) {
+    if (!workers.length) return;
+    var cp = camera.position;
+    workers.forEach(function (W) {
+      var s = W.prog[W.step], g = W.g, wantYaw = g.rotation.y;
+      if (s.go) {
+        var tx = px(s.go[0]), tz = pz(s.go[1]), dx = tx - g.position.x, dz = tz - g.position.z, dist = Math.hypot(dx, dz);
+        playWorker(W, 'walk', 0.35);
+        var stepLen = W.speed * dt;
+        if (dist <= stepLen + 0.01) {
+          g.position.x = tx; g.position.z = tz;
+          W.step = (W.step + 1) % W.prog.length;
+          var nx = W.prog[W.step];
+          if (nx.act) W.until = t + nx.t;
+        } else {
+          wantYaw = Math.atan2(dx, dz);
+          // ralentit pendant qu'il se retourne, pour ne pas glisser de côté
+          var turn = Math.abs(Math.atan2(Math.sin(wantYaw - g.rotation.y), Math.cos(wantYaw - g.rotation.y)));
+          var k2 = Math.max(0.25, 1 - turn / 1.6);
+          g.position.x += dx / dist * stepLen * k2; g.position.z += dz / dist * stepLen * k2;
+          if (W.cur) W.cur.timeScale = k2;
+        }
+      } else {
+        playWorker(W, s.act, 0.5);
+        if (W.cur) W.cur.timeScale = 1;
+        wantYaw = FACES[s.face];
+        if (t >= W.until) W.step = (W.step + 1) % W.prog.length;
+      }
+      var dy = Math.atan2(Math.sin(wantYaw - g.rotation.y), Math.cos(wantYaw - g.rotation.y));
+      g.rotation.y += dy * Math.min(1, dt * 4);
+      W.mixer.update(dt);
+      // il lève la tête vers le visiteur qui s'approche, sans quitter son travail
+      var d = Math.hypot(cp.x - g.position.x, cp.z - g.position.z), near = d < 3.2 && cp.y < ETF && !s.go;
+      var rel = Math.atan2(Math.sin(Math.atan2(cp.x - g.position.x, cp.z - g.position.z) - g.rotation.y), Math.cos(Math.atan2(cp.x - g.position.x, cp.z - g.position.z) - g.rotation.y));
+      W.headYaw += ((near && Math.abs(rel) < 1.9 ? Math.max(-0.9, Math.min(0.9, rel)) : 0) - W.headYaw) * Math.min(1, dt * 3);
+      turnBone(W.neck, W.headYaw * 0.4, UPV);
+      turnBone(W.head, W.headYaw * 0.6, UPV);
+      // clignement des yeux
+      var bl = t - W.blinkAt, close = 0;
+      if (bl > 0.15) W.blinkAt = t + 2.5 + Math.random() * 3.5;
+      else if (bl >= 0) close = Math.sin(bl / 0.15 * Math.PI);
+      W.lids.forEach(function (b, i) { if (b) { b.position.copy(W.lidP[i]); b.translateY(close * 1.05); } });
+    });
   }
 
   var rq = new THREE.Quaternion(), rv = new THREE.Vector3();
@@ -3949,6 +4058,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outli
       });
       if (n.real) updateReal(n, t, dt);
     });
+    updateWorkers(t, dt);
     if (mode === 'walk' && !roomOrbit && wl === 0) {
       // le formateur parle quand on s'approche de lui
       if (!trainerMet && Math.hypot(cp.x - trainer.pos.x, cp.z - trainer.pos.z) < 3.6) meetTrainer();
